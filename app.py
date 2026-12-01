@@ -11,10 +11,75 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-key")
 
 
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'database.db')
+
+
 def get_db_connection():
-    conn = sqlite3.connect('database.db')
+    conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def init_db():
+    conn = get_db_connection()
+    conn.executescript('''
+        CREATE TABLE IF NOT EXISTS categories (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS expenses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            category INTEGER NOT NULL,
+            amount NUMERIC NOT NULL,
+            comment TEXT,
+            privExpense INTEGER NOT NULL,
+            date TEXT NOT NULL,
+            uid INTEGER DEFAULT 1,
+            FOREIGN KEY(category) REFERENCES categories(id)
+        );
+        CREATE TABLE IF NOT EXISTS budget (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            month TEXT NOT NULL UNIQUE,
+            value REAL NOT NULL
+        );
+    ''')
+    default_categories = [
+        (0, 'Inne'),
+        (1, 'Jedzenie'),
+        (2, 'Napoje'),
+        (3, 'Przekąski'),
+        (4, 'Artykuły domowe'),
+        (5, 'Środki czystości'),
+        (6, 'Rozrywka'),
+        (7, 'Sport'),
+        (8, 'Transport'),
+    ]
+    conn.executemany(
+        'INSERT OR IGNORE INTO categories (id, name) VALUES (?, ?)',
+        default_categories,
+    )
+    conn.execute(
+        'INSERT OR IGNORE INTO users (id, username) VALUES (0, ?)',
+        ('---',),
+    )
+    existing_active_users = conn.execute(
+        'SELECT COUNT(*) FROM users WHERE id != 0'
+    ).fetchone()[0]
+    if existing_active_users == 0:
+        conn.execute(
+            'INSERT INTO users (username) VALUES (?)',
+            ('Domownik',),
+        )
+    conn.commit()
+    conn.close()
+
+
+init_db()
 
 def generateCategories():
     conn = get_db_connection()
